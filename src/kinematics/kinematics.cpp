@@ -37,24 +37,21 @@ Eigen::Matrix4d KinematicsSolver::forwardKinematics(const Eigen::Vector3d &q) co
     // 3D Cartesian position p = [x, y, z]^T
     const double position_x = total_horizontal_radius * base_yaw_cos;
     const double position_y = total_horizontal_radius * base_yaw_sin;
-    const double position_z = geometry_.base_height + geometry_.upper_arm_length * shoulder_pitch_sin + geometry_.forearm_length * combined_pitch_sin;
+    const double position_z = geometry_.base_height +
+                              geometry_.upper_arm_length * shoulder_pitch_sin +
+                              geometry_.forearm_length * combined_pitch_sin;
 
     // Proper SO(3) rotation block (det(R) = +1): Rz(q1) * Ry(-combined_pitch)
-    // Yaw around +Z, then pitch upward (-combined_pitch around +Y)
+    const Eigen::Matrix3d rotation =
+        (Eigen::AngleAxisd(base_yaw, Eigen::Vector3d::UnitZ()) *
+         Eigen::AngleAxisd(-combined_pitch, Eigen::Vector3d::UnitY()))
+            .toRotationMatrix();
 
-        // 1. Let Eigen compute the 3x3 rotation from your two angles
-    Eigen::Matrix3d rotation = (Eigen::AngleAxisd(base_yaw, Eigen::Vector3d::UnitZ()) * Eigen::AngleAxisd(-combined_pitch, Eigen::Vector3d::UnitY())).toRotationMatrix();
-
-    // 2. Create the 4x4 matrix (starts with 1s on the diagonal, 0s elsewhere)
     Eigen::Matrix4d transformation_matrix = Eigen::Matrix4d::Identity();
-
-    // 3. Copy the 3x3 rotation into top-left, and 3x1 position into top-right
     transformation_matrix.block<3, 3>(0, 0) = rotation;
     transformation_matrix.block<3, 1>(0, 3) = Eigen::Vector3d(position_x, position_y, position_z);
 
     return transformation_matrix;
-
-
 }
 
 /**
@@ -62,10 +59,15 @@ Eigen::Matrix4d KinematicsSolver::forwardKinematics(const Eigen::Vector3d &q) co
  *
  * @param target_xyz Vector containing target [x, y, z] spatial coordinates in meters.
  * @return std::optional<Eigen::Vector3d> Target joint angles [q1, q2, q3] if reachable,
- * or std::nullopt if the point falls out of bounds.
+ * or std::nullopt if the point is non-finite or falls outside workspace bounds.
  */
 std::optional<Eigen::Vector3d> KinematicsSolver::inverseKinematics(const Eigen::Vector3d &target_xyz) const
 {
+    if (!target_xyz.allFinite())
+    {
+        return std::nullopt;
+    }
+
     const double target_x = target_xyz(0);
     const double target_y = target_xyz(1);
     const double target_z = target_xyz(2);
@@ -73,12 +75,12 @@ std::optional<Eigen::Vector3d> KinematicsSolver::inverseKinematics(const Eigen::
     const double upper = geometry_.upper_arm_length;
     const double forearm = geometry_.forearm_length;
 
-    // 1. Cylindrical projection
+    // Cylindrical projection
     const double horizontal_radius = std::hypot(target_x, target_y);
     const double vertical_offset = target_z - geometry_.base_height;
     const double reach_distance = std::hypot(horizontal_radius, vertical_offset);
 
-    // 2. Workspace boundary guard
+    // Workspace boundary guard
     const double max_reach = upper + forearm;
     const double min_reach = std::abs(upper - forearm);
 
@@ -87,14 +89,17 @@ std::optional<Eigen::Vector3d> KinematicsSolver::inverseKinematics(const Eigen::
         return std::nullopt;
     }
 
-    // 3. Solve joint angles (elbow-up configuration)
+    // Elbow-up analytical solution
     const double base_yaw = std::atan2(target_y, target_x);
 
-    const double cos_elbow = (reach_distance * reach_distance - upper * upper - forearm * forearm) / (2.0 * upper * forearm);
+    const double cos_elbow =
+        (reach_distance * reach_distance - upper * upper - forearm * forearm) / (2.0 * upper * forearm);
     const double clamped_cos = std::clamp(cos_elbow, -1.0, 1.0);
     const double elbow_pitch = -std::acos(clamped_cos);
 
-    const double shoulder_pitch = std::atan2(vertical_offset, horizontal_radius) - std::atan2(forearm * std::sin(elbow_pitch), upper + forearm * std::cos(elbow_pitch));
+    const double shoulder_pitch =
+        std::atan2(vertical_offset, horizontal_radius) -
+        std::atan2(forearm * std::sin(elbow_pitch), upper + forearm * std::cos(elbow_pitch));
 
     return Eigen::Vector3d(base_yaw, shoulder_pitch, elbow_pitch);
 }

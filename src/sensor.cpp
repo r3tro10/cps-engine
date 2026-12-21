@@ -1,23 +1,19 @@
 #include "sensor.hpp"
 #include <iostream>
 
-// Constructor: Allocates the small heap buffer
-Sensor::Sensor(std::string name) : name_(std::move(name))
+Sensor::Sensor(std::string name)
+    : name_(std::move(name)),
+      heap_buffer_(std::make_unique<int[]>(10))
 {
-    // Fulfilling the README: Allocating a small heap buffer (e.g., space for 10 integers)
-    heap_buffer_ = new int[10]{0};
-
     std::cout << "[Hardware Connected] " << name_
-              << " initialized. Heap buffer allocated at: " << heap_buffer_ << "\n";
+              << " initialized. Heap buffer allocated at: " << heap_buffer_.get() << "\n";
 }
 
-// Destructor: Cleans up the buffer automatically when the object falls out of scope
 Sensor::~Sensor()
 {
-    if (heap_buffer_ != nullptr)
+    if (heap_buffer_)
     {
-        delete[] heap_buffer_; // RAII: Fulfilling the "Automatic cleanup" promise 
-        std::cout << "[Hardware Disconnected] " << name_ << " released dynamic heap buffer.\n"; 
+        std::cout << "[Hardware Disconnected] " << name_ << " releasing dynamic heap buffer.\n";
     }
 }
 
