@@ -10,27 +10,41 @@ The end-to-end processing pipeline follows: **Simulate/Step → Observe State �
 * **Hardware Abstraction Layer (`IActuator` / `ISensor`):** Pure virtual, non-copyable hardware contracts decoupling high-level control loops from underlying driver physics and telemetry buses.
 * **Deterministic 50 Hz Execution Loop:** Monotonic clock synchronization (`std::chrono::steady_clock`) driving damped actuator dynamics to sub-microradian steady-state convergence.
 * **RAII Resource Management (`Sensor` & `SensorManager`):** Exclusive hardware handle and dynamic buffer ownership via `std::unique_ptr` and move semantics (`std::move`), guaranteeing deterministic teardown with zero manual `delete[]` calls.
-* **3D Spatial Kinematics (`KinematicsSolver`):** Analytical 3-DOF forward kinematics (`Eigen::Matrix4d` $SE(3)$ poses) and inverse kinematics (`std::optional<Eigen::Vector3d>`) with IEEE 754 finiteness guards (`allFinite()`) and workspace boundary validation.
-* **Zero-Sleep Verification Suite (`CTest`):** Deterministic unit tests verifying saturation bounds, bad time-step rejection, derivative-kick suppression, $SO(3)$ orthogonality/determinant invariants, singularity clamping, and closed-loop convergence.
+* **3D Spatial Kinematics (`KinematicsSolver`):** Analytical 3-DOF forward kinematics (`Eigen::Matrix4d` SE(3) poses) and inverse kinematics (`std::optional<Eigen::Vector3d>`) with IEEE 754 finiteness guards (`allFinite()`) and workspace boundary validation.
+* **Zero-Sleep Verification Suite (`CTest`):** Deterministic unit tests verifying saturation bounds, bad time-step rejection, derivative-kick suppression, SO(3) orthogonality/determinant invariants, singularity clamping, and closed-loop convergence.
 
 ## Project Structure
 
-```mermaid
-flowchart TD
-    Root[CPS-Engine/] --> CMake[CMakeLists.txt]
-    Root --> Include[include/cps/]
-    Root --> Src[src/]
-    Root --> Tests[tests/]
-
-    Include --> HAL[hal/<br/>IActuator.hpp, ISensor.hpp]
-    Include --> Ctrl[control/<br/>PIDController.hpp]
-    Include --> Kin[kinematics/<br/>KinematicsSolver.hpp]
-    Include --> Core[core/<br/>SensorManager.hpp]
-
-    Src --> Main[main.cpp<br/>50 Hz Deterministic Loop]
-    Src --> Impl[Component Implementations]
-
-    Tests --> CTest[Unit Tests<br/>PID, Kinematics, RAII]
+```text
+CPS-Engine/
+├── CMakeLists.txt
+├── README.md
+├── include/
+│   └── cps/
+│       ├── control/
+│       │   └── PIDController.hpp
+│       ├── core/
+│       │   ├── Sensor.hpp
+│       │   └── SensorManager.hpp
+│       ├── hal/
+│       │   ├── IActuator.hpp
+│       │   └── ISensor.hpp
+│       └── kinematics/
+│           └── KinematicsSolver.hpp
+├── src/
+│   ├── main.cpp
+│   ├── control/
+│   │   └── PIDController.cpp
+│   ├── core/
+│   │   ├── Sensor.cpp
+│   │   └── SensorManager.cpp
+│   └── kinematics/
+│       └── KinematicsSolver.cpp
+└── tests/
+    ├── CMakeLists.txt
+    ├── test_pid.cpp
+    ├── test_raii.cpp
+    └── test_kinematics.cpp
 ```
 
 ## Class Diagram
@@ -58,7 +72,7 @@ classDiagram
     }
 
     class Sensor {
-        -std::unique_ptr~double[]~ buffer_
+        -std::unique_ptr~double~ buffer_
         +read() double
     }
 
@@ -127,3 +141,4 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ./build/cps_engine
 ```
+
